@@ -224,7 +224,8 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-si
       <div class="chips" id="f-status"></div>
     </div>
     <div class="frow2" style="border-top:none;padding-top:2px">
-      <span class="sel-lab" style="margin-left:0">星级</span>
+      <div class="chips" id="f-latest"></div>
+      <span class="sel-lab">星级</span>
       <select id="f-star">
         <option value="0">全部</option>
         <option value="3">★★★</option>
@@ -291,7 +292,8 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-si
   var state = {
     regions: [], cats: [], levels: [], impacts: [],
     statuses: ["现行有效","征求意见"],
-    minStar: 0, q: "", sort: "date", view: "list", from: "", to: ""
+    minStar: 0, q: "", sort: "date", view: "list", from: "", to: "",
+    latestOnly: false
   };
 
   var $ = function(id){ return document.getElementById(id); };
@@ -307,8 +309,15 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-si
   (function(){
     var full = DATA.filter(function(d){return d.tier!=="index";}).length;
     var idx = DATA.length - full;
-    $("hdmeta").innerHTML = "最后更新 <b>" + esc(META.last_update||"—") + "</b><br>"
+    var batch = META.last_update ? DATA.filter(function(d){return d.first_seen===META.last_update;}).length : 0;
+    $("hdmeta").innerHTML = "最后更新 <b>" + esc(META.last_update||"—") + "</b>"
+      + (batch ? '　·　<a href="javascript:;" id="hdbatch" style="color:var(--gold);text-decoration:none;'
+               + 'border-bottom:1px dashed currentColor" title="筛选出本批入库的全部条目（含早印发、晚披露的补录）">'
+               + "本批 " + batch + " 条</a>" : "")
+      + "<br>"
       + '<span style="color:#8C8A80">全字段 ' + full + " 条 · 历史索引 " + idx + " 条</span>";
+    var hb = $("hdbatch");
+    if(hb) hb.onclick = function(){ state.latestOnly = !state.latestOnly; buildFilters(); render(); };
   })();
 
   /* ---------- metrics ---------- */
@@ -405,10 +414,25 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-si
         var i = state.statuses.indexOf(v);
         if(i>=0) state.statuses.splice(i,1); else state.statuses.push(v);
       });
+
+    /* 本批入库：按 first_seen 过滤，捕获「早印发、晚披露」而 publish_date 落在窗口外的补录条目 */
+    if(META.last_update){
+      var batchN = DATA.filter(function(d){ return d.first_seen===META.last_update; }).length;
+      buildChips($("f-latest"), [{value:"latest", label:"本批入库 "+META.last_update.slice(5)}],
+        function(){ return state.latestOnly; },
+        function(){ state.latestOnly = !state.latestOnly; },
+        {latest: batchN});
+      if($("f-latest").firstChild){
+        $("f-latest").firstChild.title = "仅显示 first_seen = "+META.last_update+" 的条目；"
+          + "包含因「印发早、披露晚」而 publish_date 在窗口外的补录条目，与周报「本批新增」口径一致。";
+        if(state.latestOnly) $("f-latest").firstChild.className = "chip on gold";
+      }
+    }
   }
 
   /* ---------- filtering ---------- */
   function match(d){
+    if(state.latestOnly && d.first_seen !== META.last_update) return false;
     if(state.regions.length && state.regions.indexOf(d.region)<0) return false;
     if(state.cats.length && state.cats.indexOf(d.category)<0) return false;
     if(state.levels.length && state.levels.indexOf(d.level)<0) return false;
@@ -740,6 +764,7 @@ footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);font-si
   $("btn-reset").onclick = function(){
     state.regions=[]; state.cats=[]; state.levels=[]; state.impacts=[];
     state.statuses=["现行有效","征求意见"]; state.minStar=0; state.q=""; state.from=""; state.to="";
+    state.latestOnly=false;
     $("f-star").value="0"; $("f-from").value=""; $("f-to").value=""; $("f-q").value="";
     $("sort").value="date"; state.sort="date";
     buildFilters(); render();
