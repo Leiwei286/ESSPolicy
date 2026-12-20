@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 
 API = "https://api.github.com"
 
@@ -35,7 +36,7 @@ def get_token():
 def req(method, path, token, payload=None):
     url = API + path
     tmp = None
-    args = ["curl", "-sS", "--noproxy", "*", "-m", "120", "-X", method, url,
+    args = ["curl", "-sS", "--noproxy", "*", "-m", "60", "-X", method, url,
             "-H", "Authorization: Bearer " + token,
             "-H", "Accept: application/vnd.github+json",
             "-H", "X-GitHub-Api-Version: 2022-11-28"]
@@ -44,15 +45,25 @@ def req(method, path, token, payload=None):
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(payload, f)
         args += ["-H", "Content-Type: application/json", "-d", "@" + tmp]
-    r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    # 本机 TLS 握手偶发失败（schannel handshake / 10053），多次重试；仍失败则改走本地代理 7897
+    last_err = ""
+    out = ""
+    for i in range(6):
+        variant = args if i < 4 else (args[:1] + ["-x", "http://127.0.0.1:7897"] + args[1:])
+        r = subprocess.run(variant, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode == 0 and r.stdout.strip():
+            out = r.stdout
+            break
+        last_err = r.stderr.strip() or ("empty output rc=%s" % r.returncode)
+        time.sleep(2)
     if tmp:
         os.remove(tmp)
-    if r.returncode != 0:
-        raise SystemExit("%s %s curl 失败: %s" % (method, path, r.stderr[:500]))
+    if not out:
+        raise SystemExit("%s %s curl 失败: %s" % (method, path, last_err[:500]))
     try:
-        return json.loads(r.stdout)
+        return json.loads(out)
     except Exception:
-        raise SystemExit("%s %s 返回非 JSON: %s" % (method, path, r.stdout[:500]))
+        raise SystemExit("%s %s 返回非 JSON: %s" % (method, path, out[:500]))
 
 
 def main():
