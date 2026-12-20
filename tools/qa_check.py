@@ -115,7 +115,7 @@ for p in full:
         cap[p["region"]].append((p["publish_date"], v, p["id"]))
 print("\n[容量电价结论值：按省份取最新一条（★=折算制，名义值≠到手值）]")
 # 折算分母已知的省份：分母越长，同一名义值下实际到手越低（实得=名义×min(4h/分母,1)）
-DENOM = {"河北": 6.0, "西藏": 4.0}
+DENOM = {"河北": 6.0, "西藏": 4.0, "江西": 10.0}
 for r in sorted(cap, key=lambda x: -max(cap[x])[1]):
     latest = max(cap[r])
     tag = ""
